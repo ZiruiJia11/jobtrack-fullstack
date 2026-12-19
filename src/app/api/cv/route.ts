@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import {
+  APPLICATION_FILES_BUCKET,
+  ensureApplicationFilesBucket,
+  MAX_APPLICATION_FILE_SIZE,
+} from "@/lib/application-files";
+import { isSafePathSegment, ownsStoragePath } from "@/lib/storage-path";
 import { getSupabaseAdmin, getUserFromRequest } from "@/lib/supabase-server";
-
-const BUCKET = "application-files";
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-
-let bucketReady = false;
 
 function safeFileName(name: string) {
   return name.replace(/[^\w.\-() ]+/g, "_").slice(0, 120) || "cv";
@@ -16,26 +17,6 @@ async function requireUser(request: Request) {
     return { user: null, isAdmin: false, response: NextResponse.json({ error }, { status: 401 }) };
   }
   return { user, isAdmin: Boolean(isAdmin), response: null };
-}
-
-async function ensureBucket() {
-  if (bucketReady) return;
-  const admin = getSupabaseAdmin();
-  const { data } = await admin.storage.getBucket(BUCKET);
-  if (!data) {
-    const { error } = await admin.storage.createBucket(BUCKET, {
-      public: false,
-      fileSizeLimit: MAX_FILE_SIZE,
-    });
-    if (error && !error.message.toLowerCase().includes("already exists")) {
-      throw error;
-    }
-  }
-  bucketReady = true;
-}
-
-function ownsPath(userId: string, path: string) {
-  return path.startsWith(`${userId}/`);
 }
 
 function targetUserId(requestedUserId: string, signedInUserId: string, isAdmin: boolean) {
@@ -50,7 +31,7 @@ export async function POST(request: Request) {
   const { user, isAdmin, response } = await requireUser(request);
   if (response) return response;
 
-  await ensureBucket();
+  await ensureApplicationFilesBucket();
 
   const form = await request.formData();
   const file = form.get("file");
@@ -60,8 +41,9 @@ export async function POST(request: Request) {
   if (target.response) return target.response;
 
   if (!appId) return NextResponse.json({ error: "Missing application id" }, { status: 400 });
+  if (!isSafePathSegment(appId)) return NextResponse.json({ error: "Invalid application id" }, { status: 400 });
   if (!(file instanceof File)) return NextResponse.json({ error: "Missing CV file" }, { status: 400 });
-  if (file.size > MAX_FILE_SIZE) {
+  if (file.size > MAX_APPLICATION_FILE_SIZE) {
     return NextResponse.json({ error: "CV file must be 10 MB or smaller." }, { status: 400 });
   }
 
@@ -70,15 +52,15 @@ export async function POST(request: Request) {
   const buffer = Buffer.from(await file.arrayBuffer());
 
   const admin = getSupabaseAdmin();
-  const { error } = await admin.storage.from(BUCKET).upload(path, buffer, {
+  const { error } = await admin.storage.from(APPLICATION_FILES_BUCKET).upload(path, buffer, {
     contentType: file.type || "application/octet-stream",
     upsert: true,
   });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  if (previousPath && ownsPath(target.userId, previousPath)) {
-    await admin.storage.from(BUCKET).remove([previousPath]);
+  if (previousPath && ownsStoragePath(target.userId, previousPath)) {
+    await admin.storage.from(APPLICATION_FILES_BUCKET).remove([previousPath]);
   }
 
   return NextResponse.json({
@@ -98,12 +80,12 @@ export async function GET(request: Request) {
   const downloadName = safeFileName(searchParams.get("name") || "cv");
   const target = targetUserId(searchParams.get("userId") || "", user.id, isAdmin);
   if (target.response) return target.response;
-  if (!path || !ownsPath(target.userId, path)) {
+  if (!path || !ownsStoragePath(target.userId, path)) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  await ensureBucket();
-  const { data, error } = await getSupabaseAdmin().storage.from(BUCKET).createSignedUrl(path, 60, {
+  await ensureApplicationFilesBucket();
+  const { data, error } = await getSupabaseAdmin().storage.from(APPLICATION_FILES_BUCKET).createSignedUrl(path, 60, {
     download: downloadName,
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -119,12 +101,12 @@ export async function DELETE(request: Request) {
   const path = searchParams.get("path") || "";
   const target = targetUserId(searchParams.get("userId") || "", user.id, isAdmin);
   if (target.response) return target.response;
-  if (!path || !ownsPath(target.userId, path)) {
+  if (!path || !ownsStoragePath(target.userId, path)) {
     return NextResponse.json({ deleted: false });
   }
 
-  await ensureBucket();
-  const { error } = await getSupabaseAdmin().storage.from(BUCKET).remove([path]);
+  await ensureApplicationFilesBucket();
+  const { error } = await getSupabaseAdmin().storage.from(APPLICATION_FILES_BUCKET).remove([path]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   return NextResponse.json({ deleted: true });

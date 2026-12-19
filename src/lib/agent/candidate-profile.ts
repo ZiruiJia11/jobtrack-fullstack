@@ -1,3 +1,5 @@
+import { includesTerm } from "../term-match";
+
 export type CandidateEvidence = {
   id: string;
   area: string;
@@ -48,7 +50,7 @@ export function retrieveEvidence(profileText: string, queries: string[]) {
   return candidateSections(profileText)
     .map((evidence, index) => {
       const haystack = evidence.toLowerCase();
-      const matchedTerms = [...queryTerms].filter((term) => haystack.includes(term));
+      const matchedTerms = [...queryTerms].filter((term) => includesTerm(haystack, term));
       const firstLine = evidence.split("\n")[0].slice(0, 100);
       return {
         id: `cv-section-${index + 1}`,

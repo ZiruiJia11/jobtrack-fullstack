@@ -1201,7 +1201,7 @@ tr:hover td {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 .empty-state {
@@ -1407,10 +1407,6 @@ button:disabled {
   margin-top: 18px;
   border-top: 1px solid var(--line);
   padding-top: 18px;
-}
-
-.agent-result.hidden {
-  display: none;
 }
 
 .agent-score-card {
@@ -1907,10 +1903,6 @@ button:disabled {
   min-height: 320px;
 }
 
-.board.hidden {
-  display: none;
-}
-
 .board-column {
   display: flex;
   flex-direction: column;
@@ -2277,10 +2269,6 @@ button:disabled {
   text-decoration: underline;
 }
 
-.text-danger.hidden {
-  display: none;
-}
-
 /* --- Account menu -------------------------------------------------------- */
 .account-menu {
   position: relative;
@@ -2341,10 +2329,6 @@ button:disabled {
 .menu-item:focus-visible {
   background: var(--surface-soft);
   outline: none;
-}
-
-.menu-item.hidden {
-  display: none;
 }
 
 .menu-item-danger {
@@ -2510,4 +2494,48 @@ button.action-card:hover {
 
 .nowrap {
   white-space: nowrap;
+}
+
+.link-button {
+  display: block;
+  min-height: 40px;
+  margin: 12px auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-dialog {
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.app-dialog::backdrop {
+  background: rgb(8 14 26 / 60%);
+}
+
+.app-dialog h2 {
+  margin: 0 0 12px;
+}
+
+.app-dialog ol {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+
+.app-dialog form {
+  margin-top: 16px;
 }

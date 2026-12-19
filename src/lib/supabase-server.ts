@@ -34,6 +34,15 @@ export function getSupabaseAuth() {
   return authClient;
 }
 
+/** Uses a throwaway client so the session never lands on a shared one. */
+export async function passwordSignsIn(email: string, password: string) {
+  const client = createClient(requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  return !error;
+}
+
 export function getSupabaseForRequest(request: Request) {
   return createClient(requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },

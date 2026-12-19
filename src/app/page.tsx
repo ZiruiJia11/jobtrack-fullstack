@@ -17,14 +17,16 @@ const pageMarkup = String.raw`
           <button class="primary" type="submit">Sign in</button>
           <button class="secondary" id="signUpBtn" type="button">Create account</button>
         </div>
+        <button class="link-button" id="forgotPasswordBtn" type="button">Forgot password?</button>
       </form>
-      <div class="file-note" id="loginNote">New users can create an account. Admin access is controlled by server settings.</div>
+      <div class="file-note" id="loginNote" role="status">New users can create an account. Admin access is controlled by server settings.</div>
       <section class="demo-login" aria-label="Showcase account">
         <div class="demo-login-title"><strong>Explore the showcase</strong><span class="demo-tag">Demo</span></div>
         <p>A shared workspace with fictional jobs and a sample CV.</p>
         <button class="secondary full" id="demoLoginBtn" type="button">Try the demo</button>
         <details class="demo-credentials"><summary>Demo login details</summary><dl><dt>Email</dt><dd id="demoEmail"></dd><dt>Password</dt><dd id="demoPassword"></dd></dl></details>
       </section>
+      <button class="link-button hidden" type="button" data-install-app>Install JobTrack on this device</button>
     </div>
   </section>
 
@@ -71,6 +73,7 @@ const pageMarkup = String.raw`
                 <input id="importInput" type="file" accept="application/json" hidden />
               </label>
               <button class="menu-item" id="exportBtn" type="button" role="menuitem">Export data</button>
+              <button class="menu-item hidden" type="button" role="menuitem" data-install-app>Install app</button>
               <button class="menu-item hidden" id="openSyncBtn" type="button" role="menuitem">Connection info</button>
               <button class="menu-item menu-item-danger" id="signOutBtn" type="button" role="menuitem">Sign out</button>
             </div>
@@ -406,6 +409,26 @@ const pageMarkup = String.raw`
       </div>
     </form>
   </section>
+
+  <dialog class="app-dialog" id="passwordDialog" aria-labelledby="passwordTitle">
+    <form class="login-form" id="newPasswordForm">
+      <h2 id="passwordTitle">Choose a new password</h2>
+      <label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <p class="muted" id="newPasswordNote" role="status">Use at least 8 characters.</p>
+      <button class="primary full" type="submit">Save password</button>
+    </form>
+  </dialog>
+
+  <dialog class="app-dialog" id="installDialog" aria-labelledby="installTitle">
+    <h2 id="installTitle">Add JobTrack to your Home Screen</h2>
+    <ol>
+      <li>Open this page in <strong>Safari</strong>. Browsers inside other apps, such as WeChat, cannot install it.</li>
+      <li>Tap <strong>Share</strong>. If you do not see it, look in the <strong>•••</strong> menu.</li>
+      <li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+    </ol>
+    <p class="muted">Open JobTrack from its new icon and sign in there once.</p>
+    <form method="dialog"><button class="primary full">Got it</button></form>
+  </dialog>
 `;
 
 const defaultAnonKey =
@@ -429,10 +452,16 @@ export default function Home() {
         id="jobtrack-config"
         strategy="beforeInteractive"
         dangerouslySetInnerHTML={{
-          __html: `window.JOBTRACK_CONFIG = ${JSON.stringify(publicConfig)};`,
+          // The install event can fire before app.js loads, so keep it here.
+          __html: `window.JOBTRACK_CONFIG = ${JSON.stringify(publicConfig)};
+window.addEventListener("beforeinstallprompt", function (event) {
+  event.preventDefault();
+  window.jobtrackInstallPrompt = event;
+  window.dispatchEvent(new Event("jobtrack:installable"));
+});`,
         }}
       />
-      <Script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" strategy="beforeInteractive" />
+      <Script src="/vendor/supabase.js" strategy="beforeInteractive" />
       <div dangerouslySetInnerHTML={{ __html: pageMarkup }} />
       <Script src="/app.js" strategy="afterInteractive" />
     </>
