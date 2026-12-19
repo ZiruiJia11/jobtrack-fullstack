@@ -72,13 +72,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Known high or critical issues in shipped packages
-        run: npm audit --omit=dev --audit-level=high
-      - name: New risky packages in this pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
+      - name: Known high or critical issues in any package
+        run: npm audit --audit-level=high
 
   # One stable name to require in branch protection, whatever jobs change above.
   ci-passed:
