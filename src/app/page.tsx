@@ -1,4 +1,5 @@
 import Script from "next/script";
+import { isAssistantEnabled } from "@/lib/assistant/flag";
 import { DEMO_EMAIL, DEMO_PASSWORD } from "@/lib/demo";
 
 const pageMarkup = String.raw`
@@ -464,6 +465,7 @@ window.addEventListener("beforeinstallprompt", function (event) {
       <Script src="/vendor/supabase.js" strategy="beforeInteractive" />
       <div dangerouslySetInnerHTML={{ __html: pageMarkup }} />
       <Script src="/app.js" strategy="afterInteractive" />
+      {isAssistantEnabled() ? <Script src="/assistant.js" strategy="afterInteractive" /> : null}
     </>
   );
 }

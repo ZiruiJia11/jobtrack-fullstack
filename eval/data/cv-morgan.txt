@@ -1,0 +1,20 @@
+Morgan Placeholder - Fictional Candidate
+Wellington, New Zealand. This CV is synthetic.
+
+Profile
+Data analyst with three years of reporting experience in a fictional energy company.
+
+Experience
+Data Analyst, Example Power (fictional), March 2023 to present
+- Maintain 14 Power BI dashboards used by the operations team.
+- Write SQL queries against a SQL Server data warehouse.
+- Run a monthly data quality review with five business stakeholders.
+
+Reporting Assistant, Example Water (fictional), 2021 to 2023
+- Prepared weekly Excel reports and documented each data source.
+
+Education
+Graduate Diploma in Data Analytics, fictional Southern Polytechnic, 2022.
+
+Skills
+SQL, Power BI, Excel, data quality checks, stakeholder communication, basic Python.

@@ -1,0 +1,24 @@
+Riley Sample - Fictional Candidate
+Auckland, New Zealand. riley.sample@example.com, 021 555 0199. This CV is synthetic.
+
+Summary
+Junior software developer with project experience in web applications and data reporting.
+
+Experience
+Web Development Intern, Example Garden Supplies (fictional), November 2024 to February 2025
+- Built product search pages in React and TypeScript.
+- Wrote REST API endpoints in Node.js with Express and PostgreSQL.
+- Added 42 automated tests with Jest and fixed regressions before each release.
+
+Retail Assistant, Example Books (fictional), 2022 to 2024
+- Served customers and trained two new team members.
+
+Projects
+Bus arrival dashboard: a Next.js site that shows live bus times, deployed to Vercel with GitHub Actions.
+Library fines report: cleaned a 12,000-row dataset with Python and pandas and presented the results to a class of 30.
+
+Education
+Bachelor of Computer Science, fictional Harbour Institute of Technology, 2025.
+
+Skills
+JavaScript, TypeScript, React, Next.js, Node.js, SQL, PostgreSQL, Python, pandas, Git, Jest.

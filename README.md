@@ -19,6 +19,39 @@ A multi-user job application tracker that works offline, imports job ads from a 
 
 ![Sample match report: strengths with CV evidence beside the gaps](docs/images/match-report.png)
 
+## AI assistant (optional)
+
+Off by default, behind `AI_ASSISTANT_ENABLED`. It can read your records but cannot change them.
+
+- **Ask JobTrack** answers questions such as "Which follow-ups are overdue?" or "Have I applied here before?". It uses four read-only tools and links to the rows it used. If nothing matches, it says so.
+- **JD Match** lists a job's requirements, your matching CV quotes, honest gaps and skills you should not claim. Code checks that every quote is an exact copy of the source and marks the rest as unverified.
+
+Results on 64 synthetic cases, run three times each with the real model:
+
+| Metric | Simple prompt | Current version |
+| --- | --- | --- |
+| Case-runs passed | 92.7% | 98.4% |
+| Answers matching the database | 98.7% | 100% |
+| Fabricated rows found | 0 | 0 |
+| Correct refusals | 62.5% | 91.7% |
+| Ungrounded CV or job quotes shown without a warning | 12 | 0 |
+
+The prompts were improved on these same cases, so expect lower scores on new questions. The [full report](eval/report.md) includes every failure.
+
+**To turn it on:**
+
+1. Run `sql/ai-assistant.sql` in the Supabase SQL editor. It only adds tables and a function.
+2. Set `AI_ASSISTANT_ENABLED=true` and `OPENAI_API_KEY`, then restart or redeploy. Other settings are in `.env.example`.
+3. Set a monthly budget and an alert in your OpenAI account. The app limits requests per day (by default 30 questions and 5 JD matches per user), not spending.
+
+**To run the evaluation:** `npm run eval`. It needs `OPENAI_API_KEY` in `.env.local`, makes several hundred paid model requests, and cost about US$0.24 at the prices in `.env.example`. It uses only synthetic data and never contacts Supabase.
+
+**Limitations:** search uses keywords, so synonyms and misspelled companies can be missed. The checks cover citations, dates and quotes, not every sentence. Emails and phone numbers are removed before text is sent to OpenAI, but names are not. It has not been measured with real users.
+
+**What I would do next:** suggested updates that need your confirmation, new eval cases taken from thumbs-down answers, and a single feature to replace JD Match and the older match check.
+
+More detail: [design](docs/ai-feature-design.md), [governance](docs/governance.md), [process map](docs/process-map.md), [prompt changelog](prompts/CHANGELOG.md) and [project summary](docs/PROJECT_SUMMARY.md).
+
 ## How it fits together
 
 ```mermaid

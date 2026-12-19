@@ -16,6 +16,11 @@ function requiredEnv(name: string) {
   return value;
 }
 
+/** The project URL and public key, which are safe to send to the browser. */
+export function publicSupabaseConfig() {
+  return { url: requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), anonKey: requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") };
+}
+
 export function getSupabaseAdmin() {
   if (!adminClient) {
     adminClient = createClient(requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), requiredEnv("SUPABASE_SERVICE_ROLE_KEY"), {
