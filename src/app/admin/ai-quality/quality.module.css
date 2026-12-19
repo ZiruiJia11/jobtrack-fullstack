@@ -1,0 +1,13 @@
+.page { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+.page h1 { margin: 16px 0 4px; }
+.page h2 { margin: 32px 0 8px; font-size: 18px; }
+.page a { color: var(--link); }
+
+.figures { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 20px 0; }
+.figures dt { color: var(--muted); font-size: 13px; }
+.figures dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; }
+
+.scroll { overflow-x: auto; }
+.table { width: 100%; min-width: 0; border-collapse: collapse; background: var(--surface); }
+.table th,
+.table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: normal; }

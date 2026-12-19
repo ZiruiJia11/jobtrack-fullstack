@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 
 import * as cheerio from "cheerio";
 
+import { includesTerm } from "./term-match";
+
 const MAX_HTML_BYTES = 2_000_000;
 const MAX_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -318,8 +320,8 @@ export function classifyJob(title: string, description: string) {
 
   for (const rule of categoryRules) {
     const score = rule.keywords.reduce((total, keyword) => {
-      const titleMatch = normalizedTitle.includes(keyword) ? 4 : 0;
-      const descriptionMatch = normalizedDescription.includes(keyword) ? 1 : 0;
+      const titleMatch = includesTerm(normalizedTitle, keyword) ? 4 : 0;
+      const descriptionMatch = includesTerm(normalizedDescription, keyword) ? 1 : 0;
       return total + titleMatch + descriptionMatch;
     }, 0);
     if (score > best.score) best = { category: rule.category, score };

@@ -16,6 +16,11 @@ function requiredEnv(name: string) {
   return value;
 }
 
+/** The project URL and public key, which are safe to send to the browser. */
+export function publicSupabaseConfig() {
+  return { url: requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), anonKey: requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") };
+}
+
 export function getSupabaseAdmin() {
   if (!adminClient) {
     adminClient = createClient(requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), requiredEnv("SUPABASE_SERVICE_ROLE_KEY"), {
@@ -32,6 +37,15 @@ export function getSupabaseAuth() {
     });
   }
   return authClient;
+}
+
+/** Uses a throwaway client so the session never lands on a shared one. */
+export async function passwordSignsIn(email: string, password: string) {
+  const client = createClient(requiredEnv("NEXT_PUBLIC_SUPABASE_URL"), requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  return !error;
 }
 
 export function getSupabaseForRequest(request: Request) {

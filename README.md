@@ -1,159 +1,123 @@
-# JobTrack Fullstack
+# JobTrack
 
-Multi-user job application tracker with a Next.js frontend/backend, Supabase storage and evidence-grounded AI matching.
+[![CI](https://github.com/ZiruiJia11/jobtrack-fullstack/actions/workflows/ci.yml/badge.svg)](https://github.com/ZiruiJia11/jobtrack-fullstack/actions/workflows/ci.yml)
 
-Live site: https://jobtrack-fullstack-ashy.vercel.app/
+A multi-user job application tracker that works offline, imports job ads from a URL, and checks each role against your real CV using an AI agent that has to show its evidence.
 
-## Interview Showcase
+**[Open the live site](https://jobtrack-fullstack-ashy.vercel.app/)** and choose **Try the demo**. No sign-up is needed.
 
-Click **Try the demo** on the sign-in page, or use:
+![JobTrack applications view with the demo data](docs/images/applications.png)
 
-- Email: `demo@jobtrack.example`
-- Password: `JobTrackDemo!2026`
+## What it does
 
-This is a shared ordinary account, separate from the owner's data. It contains ten fictional applications, a synthetic candidate CV, a downloadable CV attachment and cover-letter text. Visitors can try search, filters, editing and analytics. Do not upload personal information to the shared account.
+- **Track applications** in a table or a drag-and-drop board, with status history, follow-up dates and undo.
+- **Import a job ad** from a public URL. Company, role, description and category are filled in for review.
+- **Check your fit** against a saved CV. The report lists strengths, gaps and next steps, with CV excerpts as evidence.
+- **Keep working offline.** Changes queue in the browser and sync when the connection returns.
+- **Store CVs and cover letters** privately, with short-lived download links.
+- **See patterns** in your status mix and application pace.
 
-Choose **View sample match** to see an explicitly labelled fixed report for the original fictional Orbit Works job and CV. The sample sends no request to an AI provider, uses no allowance, and makes no claim to be a live AI result. Live analysis remains available separately when the provider has credit.
+![Sample match report: strengths with CV evidence beside the gaps](docs/images/match-report.png)
 
-Live AI allows **two analysis attempts per account per day** and **twenty across the site per day**, resetting at midnight in `Pacific/Auckland`. Database row locks reserve allowance before a provider call, so concurrent requests, refreshes and deployments cannot bypass the cap. Requests fail closed if the usage store is unavailable. Provider attempts count even when they fail, because an upstream failure can still incur usage. The agent makes no automatic retries, has a four-step cap, a 3,000-token output cap per step and a 45-second request deadline. These are request controls, not a guaranteed dollar spending ceiling; configure a provider billing limit too.
+## AI assistant (optional)
 
-Apply `sql/ai-usage-limits.sql` to add the usage tables and service-only reservation function. This does not modify existing application records. AI usage is read-only for the owning user; only the server's service role can reserve attempts.
+Off by default, behind `AI_ASSISTANT_ENABLED`. It can read your records but cannot change them.
 
-The idempotent `scripts/setup-demo.mjs` creates only the dedicated demo account, inserts missing fixture records and uploads the synthetic CV. Set `JOBTRACK_ADMIN_EMAIL` and `JOBTRACK_ADMIN_PASSWORD` locally before running it with Node. Existing records are never reset by this script. `JOBTRACK_BASE_URL` can target a local test server. Demo credentials are deliberately public and confer no administrator permissions.
+- **Ask JobTrack** answers questions such as "Which follow-ups are overdue?" or "Have I applied here before?". It uses four read-only tools and links to the rows it used. If nothing matches, it says so.
+- **JD Match** lists a job's requirements, your matching CV quotes, honest gaps and skills you should not claim. Code checks that every quote is an exact copy of the source and marks the rest as unverified.
 
-Run `node scripts/verify-showcase.mjs` to verify demo sign-in, account isolation, denied admin access, quota visibility, sample labelling and real CV download. It sends **zero paid AI requests**. Set `JOBTRACK_BASE_URL` to test another deployment.
+Results on 64 synthetic cases, run three times each with the real model:
 
-## What It Does
+| Metric | Simple prompt | Current version |
+| --- | --- | --- |
+| Case-runs passed | 92.7% | 98.4% |
+| Answers matching the database | 98.7% | 100% |
+| Fabricated rows found | 0 | 0 |
+| Correct refusals | 62.5% | 91.7% |
+| Ungrounded CV or job quotes shown without a warning | 12 | 0 |
 
-- Track company, role, job link, source, category, job type, status, and dates.
-- Save JD text, cover letter text, and a small CV file per application.
-- Import a public job URL and prefill company, role, job description, and category for review.
-- Upload CV files to private Supabase Storage and download them across devices.
-- Edit and delete existing applications.
-- Filter by status, source, category, follow-up timing, and search text.
-- Estimate success probability from stage, timing, and your own history.
-- Sync data through a backend API into Supabase.
-- Analyse a saved or pasted job description with a tool-using AI Match Agent.
-- Ground each match report in reviewed CV evidence and show the agent's tool trace.
-- Separate records by authenticated user and provide server-authorized administration.
+The prompts were improved on these same cases, so expect lower scores on new questions. The [full report](eval/report.md) includes every failure.
 
-## Tech Stack
+**To turn it on:**
 
-- Next.js App Router
-- Supabase Auth
-- Supabase Postgres
-- Next.js Route Handler API
-- Vercel AI SDK `ToolLoopAgent`
-- OpenAI Responses API with schema-validated output
+1. Run `sql/ai-assistant.sql` in the Supabase SQL editor. It only adds tables and a function.
+2. Set `AI_ASSISTANT_ENABLED=true` and `OPENAI_API_KEY`, then restart or redeploy. Other settings are in `.env.example`.
+3. Set a monthly budget and an alert in your OpenAI account. The app limits requests per day (by default 30 questions and 5 JD matches per user), not spending.
 
-## AI Match Agent
+**To run the evaluation:** `npm run eval`. It needs `OPENAI_API_KEY` in `.env.local`, makes several hundred paid model requests, and cost about US$0.24 at the prices in `.env.example`. It uses only synthetic data and never contacts Supabase.
 
-The match feature is an agentic workflow, not a free-form chatbot:
+**Limitations:** search uses keywords, so synonyms and misspelled companies can be missed. The checks cover citations, dates and quotes, not every sentence. Emails and phone numbers are removed before text is sent to OpenAI, but names are not. It has not been measured with real users.
 
-1. It extracts the important requirements from the job description.
-2. It must call `retrieveCandidateEvidence` to find relevant excerpts from the user's latest saved candidate CV profile.
-3. It must call `assessRequirementGaps` to label requirements as matched, partial, or missing using that profile.
-4. It returns a Zod-validated fit report with strengths, gaps, interview questions, next actions, and a cover-letter angle.
+**What I would do next:** suggested updates that need your confirmation, new eval cases taken from thumbs-down answers, and a single feature to replace JD Match and the older match check.
 
-The server enforces authentication, input limits, a four-step execution cap, and structured output. CV text is treated as untrusted evidence rather than model instructions, and the model is told not to invent claims that are absent from the retrieved excerpts.
+More detail: [design](docs/ai-feature-design.md), [governance](docs/governance.md), [process map](docs/process-map.md), [prompt changelog](prompts/CHANGELOG.md) and [project summary](docs/PROJECT_SUMMARY.md).
 
-Run the analysis directly in the add/edit application form after importing or entering the company, role, and job description. Analysis is read-only: it does not create or update an application, so the user can review the recommendation before choosing **Save**.
+## How it fits together
 
-### Candidate CV profile
-
-Open **Candidate CV profile** from the sidebar to upload a master CV as PDF or plain text. The server extracts the text, stores the original file and an editable profile in the private `candidate-profiles` Supabase Storage bucket, and allows later text edits or file replacement. Every new match analysis reads the latest saved profile; per-application CV attachments remain separate and are not used as the evidence source.
-
-## Job URL Import
-
-Paste a public job-page URL into the add/edit form and choose **Import details**. The authenticated server route reads Schema.org `JobPosting` JSON-LD first, then falls back to common job-board metadata and page sections. It classifies the role using deterministic category rules and only prefills the form; nothing is saved until the user reviews and submits it.
-
-For safety, the importer permits only standard public HTTP(S) pages, checks DNS and every redirect for private/local addresses, limits redirects, response size and request duration, and rejects non-HTML responses. Login-protected or JavaScript-only job boards may block server-side extraction; those descriptions must be pasted manually.
-
-### SEEK and LinkedIn browser helper
-
-LinkedIn public job pages are supported directly. SEEK currently blocks server-side requests, so the optional extension in `browser-extension/` provides a safe fallback for SEEK and signed-in LinkedIn pages. It opens the pasted URL in an inactive browser tab, reads only the title, company and job description using the browser's existing session, returns those fields to JobTrack, and closes that temporary tab.
-
-Load the extension as an unpacked Chrome/Edge extension using the instructions in `browser-extension/README.md`. No job-site password or cookie is stored in JobTrack.
-
-## Local Setup
-
-1. Install dependencies:
-
-```bash
-npm install
+```mermaid
+flowchart LR
+  UI["Browser app<br/>local cache + change queue"] -->|session token| API["Next.js route handlers"]
+  API -->|"writes as the user"| DB[("Supabase Postgres<br/>row-level security")]
+  API -->|"signed links"| Files[("Private file storage")]
+  API -->|"checked public URLs"| Jobs["Job sites"]
+  API -->|"after allowance is reserved"| Agent["AI match agent"]
+  Agent -->|"2 evidence tools"| CV["Saved CV text"]
+  Ext["Browser extension<br/>(optional)"] -->|"SEEK / LinkedIn fallback"| UI
 ```
 
-2. Copy `.env.example` to `.env.local` and fill the values:
+Built with Next.js 16, TypeScript, Supabase (Postgres, Auth, Storage), the Vercel AI SDK and Zod. Hosted on Vercel.
+
+## Engineering decisions
+
+The four below are the most interesting. [docs/DESIGN.md](docs/DESIGN.md) explains each one, its trade-offs and the known limitations.
+
+| Problem | Approach |
+| --- | --- |
+| A record deleted on one device came back from another device's cache | The cloud is the source of truth. Each browser uploads only its own queued changes |
+| AI tools tend to invent experience | The agent must call two evidence tools first, and its output must match a schema |
+| Public AI features can run up a bill | Postgres reserves an attempt before each call: 2 per user and 20 site-wide per day |
+| Importing any URL can expose internal networks | DNS results and every redirect are checked, with limits on size, time and ports |
+
+## Tests
 
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://pexthgxqandoeesqbelb.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_public_key
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_secret_key
-JOBTRACK_ADMIN_EMAILS=steven5115115@gmail.com
-OPENAI_API_KEY=your_openai_api_key
-OPENAI_MODEL=gpt-5.6-luna
+npm test         # all tests, no accounts or network needed
+npm run check    # lint, types, tests and production build
+npm run test:e2e # browser tests (first run: npx playwright install chromium)
 ```
 
-`OPENAI_MODEL` is optional. The default is `gpt-5.6-luna`. Keep `OPENAI_API_KEY` server-side and never prefix it with `NEXT_PUBLIC_`.
+- **Database:** the real SQL files run on an in-process Postgres (PGlite) to test row-level security and AI limits.
+- **Sync:** the shipped `public/app.js` runs in jsdom against a fake server, covering offline edits, conflicts and edits made during a save.
+- **API:** authorization, file access, AI allowance and error handling.
+- **Importer:** blocked addresses, redirects, oversized pages and extraction.
+- **Browser:** sign-in, editing, offline changes and user separation in Chromium, at desktop and phone sizes.
 
-3. Run the database schema in Supabase SQL Editor:
+GitHub Actions runs all of these on every pull request, with dependency and code scanning. After each production deploy it checks the live site using the demo account, with no paid AI requests. See [CI/CD](docs/ci-cd.md).
 
-```bash
-supabase-schema.sql
-```
+## Run it locally
 
-The app will create private Supabase Storage buckets named `application-files` and `candidate-profiles` on first use if the service role key has permission. You can also create them manually in Supabase Storage as private buckets.
+You need Node.js 24 and a Supabase project.
 
-4. Create one Supabase Auth user:
+1. Install dependencies and create your settings file:
 
-- Email: `steven5115115@gmail.com`
-- Password: your chosen password
-- Auto Confirm User: enabled
+   ```bash
+   npm install
+   cp .env.example .env.local
+   ```
 
-5. Start the app:
+2. Fill in `.env.local`. `OPENAI_API_KEY` is only needed for live AI matching.
+3. Run `supabase-schema.sql`, then `sql/ai-usage-limits.sql`, in the Supabase SQL editor.
+4. Run `npm run dev`, open `http://localhost:3000` and create an account.
 
-```bash
-npm run dev
-```
+The private storage buckets are created on first use. To deploy, import the repository in Vercel and add the same environment variables.
 
-Open `http://localhost:3000`.
+### Optional extras
 
-## Deploy
+- **Browser helper:** SEEK blocks server requests, so [browser-extension](browser-extension/README.md) can read a SEEK or LinkedIn page from your own browser session instead.
+- **Demo account:** set `CRON_SECRET` in Vercel and the demo account is created, then reset to current dates every day. To run it now: `curl -H "Authorization: Bearer $CRON_SECRET" https://your-site/api/cron/reset-demo`.
+- **Password reset:** add your site URL under **Authentication > URL Configuration** in Supabase, and set up an SMTP provider so emails reach real users.
+- **Install as an app:** choose **Install JobTrack on this device** on the sign-in page, or **Install app** in the account menu. On iPhone and iPad it shows the Safari steps. After one online visit, the app opens offline with the records saved on that device.
 
-### Recommended: Vercel
+## About the demo
 
-1. Push this folder to GitHub.
-2. Import the repo in Vercel.
-3. Add the same environment variables from `.env.example`.
-4. Deploy.
-
-## iPhone Install
-
-JobTrack includes basic PWA support for iOS.
-
-1. Open the live site in Safari on iPhone.
-2. Tap Share.
-3. Choose Add to Home Screen.
-4. Open JobTrack from the home screen like a standalone app.
-
-For a true App Store app, wrap this web app with Capacitor or rebuild it in React Native/Expo, then publish with an Apple Developer account.
-
-### Render
-
-Use a Web Service with:
-
-- Build command: `npm install && npm run build`
-- Start command: `npm start`
-- Environment variables: same as `.env.example`
-
-## Security Notes
-
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` is safe to expose in browser code.
-- `SUPABASE_SERVICE_ROLE_KEY` is private and must only live in Vercel/Render environment variables.
-- `OPENAI_API_KEY` is private and must only live in local or deployment environment variables.
-- The backend verifies Supabase session tokens. Ordinary application writes run under the caller's RLS permissions; administrative access requires an email in `JOBTRACK_ADMIN_EMAILS`.
-- The AI endpoint uses the same authenticated-session check and never sends the API key to the browser.
-- The URL importer rejects private-network targets and validates redirects to reduce SSRF risk.
-- The optional browser helper accepts only HTTPS SEEK/LinkedIn URLs and messages from approved JobTrack hostnames.
-- Keep Supabase Auth public signups off if this is only for one personal account.
-- CV downloads use short-lived signed URLs after the backend confirms the logged-in user owns the file.
+The demo account is shared and resets every day, so please do not add personal information. Its jobs and CV are fictional. **View sample match** shows a fixed example report that is labelled as such; it is not a live AI result.

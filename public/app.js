@@ -259,9 +259,10 @@ function normalizeApplications(items) {
 
 function applicationFromRow(row) {
   return normalizeApplication({
-    id: row.id,
     ...row,
     ...row.payload,
+    // The payload is free-form JSON; only the database id can be trusted.
+    id: row.id,
   });
 }
 
@@ -491,8 +492,22 @@ async function pushDelete(userId, id) {
   }
 }
 
+function showOfflineStatus() {
+  const pending = pendingChangeCount();
+  updateSyncStatus(
+    pending
+      ? `Offline · ${pending} change(s) saved on this device. They will sync when you reconnect.`
+      : "Offline · showing the applications saved on this device.",
+    "warning",
+  );
+}
+
 async function flushPendingChanges() {
   if (!supabaseClient || !currentUser || !activeDataUserId) return;
+  if (isOffline()) {
+    showOfflineStatus();
+    return;
+  }
   const userId = activeDataUserId;
   const userLabel = activeDataUserEmail || "this user";
   const snapshot = loadSyncState(userId);
@@ -570,15 +585,6 @@ function loadSupabaseConfig() {
   }
 }
 
-function saveSupabaseConfig(config) {
-  supabaseConfig = config || DEFAULT_SUPABASE_CONFIG;
-  if (config?.url && config?.anonKey) {
-    localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(config));
-  } else {
-    localStorage.removeItem(SUPABASE_CONFIG_KEY);
-  }
-}
-
 function probabilityFor(app) {
   if (app.status === "Offer") return 100;
   if (app.status === "Rejected" || app.status === "Withdrawn") return 0;
@@ -646,11 +652,26 @@ function filteredApplications() {
 }
 
 function statusClass(status) {
-  return `status-${status.toLowerCase().replace(/\s+/g, "-")}`;
+  return `status-${String(status).toLowerCase().replace(/[^a-z]+/g, "-")}`;
 }
 
 function formatDate(value) {
-  return value || "-";
+  return value ? escapeHtml(value) : "-";
+}
+
+// Records can hold any text, so only web addresses become links. This keeps
+// "javascript:" links saved by one user from running for another.
+function webUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function inlineFileUrl(value) {
+  return String(value).startsWith("data:") ? escapeHtml(value) : "";
 }
 
 function statusSelect(app, extraClass = "") {
@@ -727,15 +748,16 @@ function renderRows() {
   els.rows.innerHTML = items
     .map((app) => {
       const probability = probabilityFor(app);
-      const link = app.link
-        ? `<a class="link-out" href="${escapeHtml(app.link)}" target="_blank" rel="noreferrer">Open</a>`
+      const url = webUrl(app.link);
+      const link = url
+        ? `<a class="link-out" href="${escapeHtml(url)}" target="_blank" rel="noreferrer">Open</a>`
         : "-";
       return `
         <tr class="clickable-row" data-row-id="${escapeHtml(app.id)}">
           <td class="actions-cell">
             <div class="row-actions">
-              <button class="edit-btn" type="button" data-edit="${app.id}">Edit</button>
-              <button class="edit-btn" type="button" data-view="${app.id}">View</button>
+              <button class="edit-btn" type="button" data-edit="${escapeHtml(app.id)}">Edit</button>
+              <button class="edit-btn" type="button" data-view="${escapeHtml(app.id)}">View</button>
             </div>
           </td>
           <td class="company-cell">${escapeHtml(app.company)}<span>${escapeHtml(app.source || "No source")}</span></td>
@@ -745,7 +767,7 @@ function renderRows() {
           <td class="cell-secondary nowrap">${formatDate(app.appliedDate)}</td>
           <td>${followUpLabel(app)}</td>
           <td>${statusSelect(app)}</td>
-          <td class="cell-secondary">${app.jobDescription ? `<button class="text-button" type="button" data-view="${app.id}">View JD</button>` : "-"}</td>
+          <td class="cell-secondary">${app.jobDescription ? `<button class="text-button" type="button" data-view="${escapeHtml(app.id)}">View JD</button>` : "-"}</td>
           <td class="cell-secondary">${materialTags(app)}</td>
           <td class="cell-secondary">
             <div class="probability-bar">
@@ -839,6 +861,7 @@ function renderStats() {
   const realApps = withoutExamples(applications);
   const open = realApps.filter((app) => !["Offer", "Rejected", "Withdrawn"].includes(app.status)).length;
   const interviews = realApps.filter((app) => ["Interview", "Take-home", "Final"].includes(app.status)).length;
+  const inProcess = interviews + realApps.filter((app) => app.status === "Screening").length;
   const offers = realApps.filter((app) => app.status === "Offer").length;
   const rejected = realApps.filter((app) => app.status === "Rejected").length;
   const closed = realApps.length - open;
@@ -852,7 +875,7 @@ function renderStats() {
   if (els.attentionCount) els.attentionCount.textContent = `${realApps.filter(needsAttention).length}`;
   if (els.activeCount) els.activeCount.textContent = `${realApps.length}`;
   if (els.activeSummary) els.activeSummary.textContent = `${open} open / ${closed} closed or inactive.`;
-  if (els.interviewCount) els.interviewCount.textContent = `${interviews}`;
+  if (els.interviewCount) els.interviewCount.textContent = `${inProcess}`;
 
   const active = realApps.filter((app) => !["Offer", "Rejected", "Withdrawn"].includes(app.status));
   const avg = active.length ? Math.round(active.reduce((sum, app) => sum + probabilityFor(app), 0) / active.length) : 0;
@@ -897,16 +920,10 @@ function isStaleApplication(app) {
   return daysBetween(app.appliedDate) >= 30;
 }
 
-function staleApplications() {
-  return withoutExamples(applications)
-    .filter(isStaleApplication)
-    .sort((a, b) => daysBetween(b.appliedDate) - daysBetween(a.appliedDate));
-}
-
 function renderTimeline() {
   const buckets = new Map();
   withoutExamples(applications).forEach((app) => {
-    if (!app.appliedDate) return;
+    if (!parseDate(app.appliedDate)) return;
     const key = app.appliedDate.slice(0, 7);
     buckets.set(key, (buckets.get(key) || 0) + 1);
   });
@@ -993,7 +1010,16 @@ function handleNav(target) {
   return activeTarget;
 }
 
+// Email links return with the sign-in result in the URL hash. supabase-js reads
+// it when the client starts, so navigation must not replace it before then.
+const EMAIL_LINK = new URLSearchParams(location.hash.slice(1));
+const isPasswordRecovery = EMAIL_LINK.get("type") === "recovery" && EMAIL_LINK.has("access_token");
+
 function restoreNavFromHash() {
+  if (/[#&](access_token|error_code)=/.test(location.hash)) {
+    handleNav("applications");
+    return;
+  }
   const rawTarget = location.hash.replace("#", "") || "applications";
   const legacyTarget = ["dashboard", "followups"].includes(rawTarget) ? "applications" : rawTarget;
   const target = legacyTarget === "adminPanel" ? "admin" : legacyTarget;
@@ -1138,7 +1164,7 @@ async function upsertApplication(event) {
     }
     try {
       updateSyncStatus("Uploading CV...");
-      cvFields = await uploadMaterialFile(id, cvFile, previous?.cvStoragePath || "", "CV");
+      cvFields = await uploadMaterialFile(id, cvFile, previous?.cvStoragePath || "");
     } catch (error) {
       showToast(`Could not upload CV: ${error.message}`, { type: "error", duration: 8000 });
       updateSyncStatus(`CV upload error: ${error.message}`);
@@ -1152,7 +1178,7 @@ async function upsertApplication(event) {
     }
     try {
       updateSyncStatus("Uploading cover letter file...");
-      clFields = mapUploadedFile(await uploadMaterialFile(id, clFile, previous?.clStoragePath || "", "CL"), "cl");
+      clFields = mapUploadedFile(await uploadMaterialFile(id, clFile, previous?.clStoragePath || ""), "cl");
     } catch (error) {
       showToast(`Could not upload cover letter file: ${error.message}`, { type: "error", duration: 8000 });
       updateSyncStatus(`CL upload error: ${error.message}`);
@@ -1206,21 +1232,7 @@ async function upsertApplication(event) {
   showToast(previous ? "Application updated." : "Application added.", { type: "success", duration: 3000 });
 }
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve({
-        cvFileName: file.name,
-        cvFileType: file.type || "application/octet-stream",
-        cvFileData: reader.result,
-      });
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-async function uploadMaterialFile(appId, file, previousPath = "", label = "file") {
+async function uploadMaterialFile(appId, file, previousPath = "") {
   const headers = await authHeaders(false);
   if (!headers) throw new Error("Your login session expired. Please sign in again, then retry the upload.");
   const formData = new FormData();
@@ -1359,14 +1371,14 @@ function openDetails(app) {
   if (app.clStoragePath) {
     els.detailsClFile.innerHTML = `<button class="secondary" type="button" data-download-cl="${escapeHtml(app.id)}">Download ${escapeHtml(app.clFileName || "cover letter")}</button>`;
   } else if (app.clFileData) {
-    els.detailsClFile.innerHTML = `<a class="secondary" href="${app.clFileData}" download="${escapeHtml(app.clFileName || "cover-letter")}">Download ${escapeHtml(app.clFileName || "cover letter")}</a>`;
+    els.detailsClFile.innerHTML = `<a class="secondary" href="${inlineFileUrl(app.clFileData)}" download="${escapeHtml(app.clFileName || "cover-letter")}">Download ${escapeHtml(app.clFileName || "cover letter")}</a>`;
   } else {
     els.detailsClFile.innerHTML = "";
   }
   if (app.cvStoragePath) {
     els.detailsCv.innerHTML = `<button class="primary" type="button" data-download-cv="${escapeHtml(app.id)}">Download ${escapeHtml(app.cvFileName || "CV")}</button>`;
   } else if (app.cvFileData) {
-    els.detailsCv.innerHTML = `<a class="primary" href="${app.cvFileData}" download="${escapeHtml(app.cvFileName || "cv")}">Download ${escapeHtml(app.cvFileName || "CV")}</a>`;
+    els.detailsCv.innerHTML = `<a class="primary" href="${inlineFileUrl(app.cvFileData)}" download="${escapeHtml(app.cvFileName || "cv")}">Download ${escapeHtml(app.cvFileName || "CV")}</a>`;
   } else {
     els.detailsCv.innerHTML = `<p class="muted">No CV file saved yet.</p>`;
   }
@@ -1385,7 +1397,7 @@ async function ensureSupabaseSdk() {
   if (window.supabase) return true;
   return new Promise((resolve) => {
     const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    script.src = "/vendor/supabase.js";
     script.onload = () => resolve(Boolean(window.supabase));
     script.onerror = () => resolve(false);
     document.head.appendChild(script);
@@ -1394,7 +1406,31 @@ async function ensureSupabaseSdk() {
 
 function createSupabaseClient() {
   if (!supabaseConfig?.url || !supabaseConfig?.anonKey || !window.supabase) return null;
-  return window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey);
+  return window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey, {
+    auth: { storageKey: authStorageKey() },
+  });
+}
+
+// Same key supabase-js uses by default, so existing sign-ins carry over.
+function authStorageKey() {
+  return `sb-${new URL(supabaseConfig.url).hostname.split(".")[0]}-auth-token`;
+}
+
+function isOffline() {
+  return navigator.onLine === false;
+}
+
+// The account saved on this device. Access tokens last about an hour and
+// cannot be refreshed offline, but supabase-js only deletes the saved session
+// when the server rejects it. While it exists, this device may show its own
+// cached records; every server request still needs a valid token.
+function savedUser() {
+  try {
+    const user = JSON.parse(localStorage.getItem(authStorageKey()))?.user;
+    return user?.id ? user : null;
+  } catch {
+    return null;
+  }
 }
 
 async function initSupabase() {
@@ -1408,6 +1444,19 @@ async function initSupabase() {
   }
 
   updateSyncStatus("Connecting...");
+  // Show this device's records at once instead of waiting for the network.
+  currentUser = savedUser();
+  if (currentUser) {
+    setActiveDataUser(currentUser.id, currentUser.email || "Current user");
+    restoreNavFromHash();
+    updateSyncStatus("Connecting... Showing the applications saved on this device.");
+  }
+  if (currentUser && isOffline()) {
+    await loadFromBackend();
+    listenForAuthChanges();
+    return;
+  }
+
   let initialSession = null;
   try {
     const { data } = await supabaseClient.auth.getSession();
@@ -1415,7 +1464,7 @@ async function initSupabase() {
   } catch {
     updateSyncStatus("Session expired. Please sign in again.");
   }
-  currentUser = initialSession?.user || null;
+  currentUser = initialSession?.user || savedUser();
   if (currentUser) {
     setActiveDataUser(currentUser.id, currentUser.email || "Current user");
     setAuthView(true);
@@ -1424,12 +1473,87 @@ async function initSupabase() {
     if (isCurrentAdmin()) await loadAdminUsers();
     await loadFromBackend();
   } else {
+    activeDataUserId = "";
+    activeDataUserEmail = "";
+    applications = [];
+    renderAll();
     setAuthView(false);
     updateSyncStatus("Sign in to sync.");
   }
+  listenForAuthChanges();
+  finishEmailLink(Boolean(initialSession));
+}
 
-  supabaseClient.auth.onAuthStateChange(async (_event, session) => {
-    currentUser = session?.user || null;
+let emailLinkHandled = false;
+
+function finishEmailLink(isSignedIn) {
+  if (emailLinkHandled) return;
+  emailLinkHandled = true;
+  if (EMAIL_LINK.has("error_code")) {
+    setLoginNote("This email link has expired or was already used. Request a new one below.", true);
+    history.replaceState(null, "", "#applications");
+  } else if (isPasswordRecovery && isSignedIn) {
+    document.querySelector("#passwordDialog").showModal();
+  }
+}
+
+function setLoginNote(message, isWarning = false) {
+  els.loginNote.textContent = message;
+  els.loginNote.classList.toggle("warning", isWarning);
+}
+
+async function requestPasswordReset() {
+  const email = els.loginEmail.value.trim().toLowerCase();
+  if (!email || !els.loginEmail.checkValidity()) {
+    setLoginNote("Enter your email above, then choose Forgot password.", true);
+    els.loginEmail.focus();
+    return;
+  }
+  if (email === RUNTIME_CONFIG.demoEmail) {
+    setLoginNote("The demo needs no password. Choose Try the demo below.");
+    return;
+  }
+  const button = document.querySelector("#forgotPasswordBtn");
+  button.disabled = true;
+  try {
+    if (!supabaseClient) await initSupabase();
+    if (!supabaseClient) throw new Error("The connection is not ready. Refresh the page and try again.");
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
+    if (error) throw error;
+    // Same message either way, so this cannot reveal who has an account.
+    setLoginNote(`If ${email} has an account, a reset link is on its way. Check your spam folder too.`);
+  } catch (error) {
+    setLoginNote(
+      /rate limit|too many|security purposes/i.test(error.message)
+        ? "Too many emails were requested. Wait a while, then try again."
+        : `Could not send the reset email: ${error.message}`,
+      true,
+    );
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveNewPassword(event) {
+  event.preventDefault();
+  const input = document.querySelector("#newPassword");
+  const note = document.querySelector("#newPasswordNote");
+  const button = event.target.querySelector("button");
+  button.disabled = true;
+  const { error } = await supabaseClient.auth.updateUser({ password: input.value });
+  button.disabled = false;
+  if (error) {
+    note.textContent = `Could not save the password: ${error.message}`;
+    return;
+  }
+  input.value = "";
+  document.querySelector("#passwordDialog").close();
+  showToast("Your new password is saved.", { type: "success" });
+}
+
+function listenForAuthChanges() {
+  supabaseClient.auth.onAuthStateChange(async (event, session) => {
+    currentUser = session?.user || (event === "SIGNED_OUT" ? null : savedUser());
     if (currentUser) setActiveDataUser(currentUser.id, currentUser.email || "Current user");
     setAuthView(Boolean(currentUser));
     if (currentUser) {
@@ -1506,6 +1630,7 @@ async function openDemoSample() {
     const fixture = await response.json();
     const app = applications.find((item) => item.id === fixture.jobs[0].id);
     openDrawer({ ...(app || {}), ...fixture.jobs[0] });
+    document.querySelector("#sectionJob").open = true;
     await analyseJobMatch("sample");
   } catch (error) {
     updateSyncStatus(error.message);
@@ -1649,18 +1774,18 @@ function showToast(message, { type = "info", action = null, duration = 5000 } = 
 
 async function authHeaders(includeJson = true) {
   if (!supabaseClient) return null;
+  if (isOffline()) throw new Error("You are offline. Reconnect and try again.");
   let session;
   try {
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
     session = data.session;
   } catch {
-    currentUser = null;
-    setAuthView(false);
-    updateSyncStatus("Session expired. Please sign in again.");
-    return null;
+    session = null;
   }
   if (!session?.access_token) {
+    // Still saved means the refresh failed on the network, not that it expired.
+    if (savedUser()) throw new Error("Could not reach the sign-in service. Try again shortly.");
     currentUser = null;
     setAuthView(false);
     updateSyncStatus("Session expired. Please sign in again.");
@@ -1720,6 +1845,10 @@ async function deleteDirectOwnData(id) {
 
 async function loadFromBackend() {
   if (!supabaseClient || !currentUser) return;
+  if (isOffline()) {
+    showOfflineStatus();
+    return;
+  }
   updateSyncStatus("Loading your applications...");
   let data;
   let loadedCloudApps;
@@ -1939,7 +2068,12 @@ async function signOut() {
       return;
     }
   }
-  if (supabaseClient) await supabaseClient.auth.signOut();
+  if (isOffline()) {
+    // supabase-js keeps the session if it cannot reach the server.
+    localStorage.removeItem(authStorageKey());
+  } else if (supabaseClient) {
+    await supabaseClient.auth.signOut();
+  }
   currentUser = null;
   activeDataUserId = "";
   activeDataUserEmail = "";
@@ -1947,18 +2081,6 @@ async function signOut() {
   applications = [];
   renderAll();
   setAuthView(false);
-}
-
-function normalizeSupabaseUrl(value) {
-  if (!value) return "";
-  if (/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(value)) {
-    return value.replace(/\/$/, "");
-  }
-  const dashboardMatch = value.match(/supabase\.com\/dashboard\/project\/([a-z0-9-]+)/i);
-  if (dashboardMatch?.[1]) {
-    return `https://${dashboardMatch[1]}.supabase.co`;
-  }
-  return "";
 }
 
 function clearSyncSettings() {
@@ -2374,6 +2496,8 @@ document.querySelector("#demoPassword").textContent = RUNTIME_CONFIG.demoPasswor
   });
 });
 els.signUpBtn.addEventListener("click", signUp);
+document.querySelector("#forgotPasswordBtn").addEventListener("click", requestPasswordReset);
+document.querySelector("#newPasswordForm").addEventListener("submit", saveNewPassword);
 document.querySelector("#signOutBtn").addEventListener("click", signOut);
 document.querySelector("#closeFormBtn").addEventListener("click", closeDrawer);
 document.querySelector("#cancelFormBtn").addEventListener("click", closeDrawer);
@@ -2436,7 +2560,11 @@ document.querySelector("#importInput").addEventListener("change", (event) => {
 
 window.addEventListener("hashchange", restoreNavFromHash);
 window.addEventListener("online", () => {
-  if (pendingChangeCount() > 0) scheduleSync();
+  // Reads other devices' changes first, then sends anything queued here.
+  loadFromBackend();
+});
+window.addEventListener("offline", () => {
+  if (currentUser) showOfflineStatus();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && pendingChangeCount() > 0) scheduleSync();
@@ -2553,10 +2681,46 @@ renderAll();
 restoreNavFromHash();
 initSupabase();
 registerServiceWorker();
+setUpInstall();
 
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || location.hostname === "localhost") return;
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // This script can run after the load event, so do not wait for it.
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+// Chrome, Edge and Android offer a prompt. iPhone and iPad have no prompt, so
+// the button shows the steps instead. It stays hidden where neither applies.
+function setUpInstall() {
+  const buttons = document.querySelectorAll("[data-install-app]");
+  const isIos =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isInstalled = () =>
+    navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)").matches);
+  const refresh = () => {
+    const available = !isInstalled() && (isIos || Boolean(window.jobtrackInstallPrompt));
+    buttons.forEach((button) => button.classList.toggle("hidden", !available));
+  };
+
+  buttons.forEach((button) =>
+    button.addEventListener("click", async () => {
+      const installPrompt = window.jobtrackInstallPrompt;
+      if (!installPrompt) {
+        document.querySelector("#installDialog").showModal();
+        return;
+      }
+      // A prompt can be used once; the browser sends a new one if it is declined.
+      window.jobtrackInstallPrompt = null;
+      refresh();
+      await installPrompt.prompt();
+    }),
+  );
+  window.addEventListener("jobtrack:installable", refresh);
+  window.addEventListener("appinstalled", () => {
+    window.jobtrackInstallPrompt = null;
+    refresh();
+    showToast("JobTrack is installed.", { type: "success" });
   });
+  refresh();
 }
