@@ -19,3 +19,7 @@ pnpm-debug.log*
 
 # Copied from node_modules by scripts/copy-vendor.mjs
 public/vendor
+
+# Playwright
+test-results
+playwright-report

@@ -83,14 +83,16 @@ The four below are the most interesting. [docs/DESIGN.md](docs/DESIGN.md) explai
 ```bash
 npm test         # all tests, no accounts or network needed
 npm run check    # lint, types, tests and production build
+npm run test:e2e # browser tests (first run: npx playwright install chromium)
 ```
 
 - **Database:** the real SQL files run on an in-process Postgres (PGlite) to test row-level security and AI limits.
 - **Sync:** the shipped `public/app.js` runs in jsdom against a fake server, covering offline edits, conflicts and edits made during a save.
 - **API:** authorization, file access, AI allowance and error handling.
 - **Importer:** blocked addresses, redirects, oversized pages and extraction.
+- **Browser:** sign-in, editing, offline changes and user separation in Chromium, at desktop and phone sizes.
 
-GitHub Actions runs the same checks on every pull request. `node scripts/verify-showcase.mjs` checks a live deployment using the demo account and sends no paid AI requests.
+GitHub Actions runs all of these on every pull request, with dependency and code scanning. After each production deploy it checks the live site using the demo account, with no paid AI requests. See [CI/CD](docs/ci-cd.md).
 
 ## Run it locally
 

@@ -1,0 +1,47 @@
+name: Production check
+
+# Vercel builds and deploys. This confirms that the live site works afterwards,
+# and once a day after the demo account resets.
+on:
+  deployment_status:
+  schedule:
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JOBTRACK_BASE_URL: https://jobtrack-fullstack-ashy.vercel.app
+
+jobs:
+  verify:
+    name: Verify the live site
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Wait until this commit is live
+        if: github.event_name == 'deployment_status'
+        env:
+          EXPECTED_COMMIT: ${{ github.event.deployment.sha }}
+        run: node scripts/wait-for-deployment.mjs
+      - name: Sign in to the demo account and check the main features
+        run: node scripts/verify-showcase.mjs
+      - name: Explain how to roll back
+        if: failure()
+        run: |
+          {
+            echo "## The live site failed its check"
+            echo "If visitors are affected, open the project in Vercel, go to **Deployments**, and choose **Instant Rollback** on the last good one."
+            echo "Then revert the pull request on GitHub. See docs/ci-cd.md."
+          } >> "$GITHUB_STEP_SUMMARY"
