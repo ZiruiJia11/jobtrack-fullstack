@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+
+import { extractText } from "unpdf";
 import { describe, expect, it } from "vitest";
 
 import { assessRequirements, retrieveEvidence } from "@/lib/agent/candidate-profile";
@@ -39,5 +42,20 @@ describe("candidate evidence", () => {
       evidence: null,
       evidenceId: null,
     });
+  });
+
+  it("finds a phrase that wraps onto the next line", () => {
+    const wrapped = "Built pipelines with GitHub\nActions and studied machine\r\n  learning.";
+    expect(retrieveEvidence(wrapped, ["devops"])[0].matchedTerms).toContain("github actions");
+    expect(retrieveEvidence(wrapped, ["AI"])[0].matchedTerms).toContain("machine learning");
+  });
+
+  it("reads a PDF CV and finds phrases that wrap in it", async () => {
+    const bytes = await readFile("tests/fixtures/wrapped-cv.pdf");
+    const { text } = await extractText(new Uint8Array(bytes), { mergePages: true });
+    expect(text.replace(/\s+/g, " ")).toBe(
+      "Alex Example, fictional candidate. Built pipelines with GitHub Actions and studied machine learning at a fictional school.",
+    );
+    expect(retrieveEvidence(text, ["devops"])[0]?.matchedTerms).toContain("github actions");
   });
 });

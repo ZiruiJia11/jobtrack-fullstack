@@ -49,7 +49,8 @@ export function retrieveEvidence(profileText: string, queries: string[]) {
 
   return candidateSections(profileText)
     .map((evidence, index) => {
-      const haystack = evidence.toLowerCase();
+      // Lines wrap inside phrases, so a line break counts as a space here.
+      const haystack = evidence.toLowerCase().replace(/\s+/g, " ");
       const matchedTerms = [...queryTerms].filter((term) => includesTerm(haystack, term));
       const firstLine = evidence.split("\n")[0].slice(0, 100);
       return {
