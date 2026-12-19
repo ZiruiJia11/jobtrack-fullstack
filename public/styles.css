@@ -2151,6 +2151,11 @@ button:disabled {
     right: 16px;
     max-width: none;
   }
+
+  /* Keep messages clear of the form's Save and Delete buttons. */
+  body:has(.application-modal:not(.hidden)) .toast-region {
+    bottom: 96px;
+  }
 }
 
 /* --- Application form: quick fields + collapsible sections --------------- */

@@ -13,6 +13,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://127.0.0.1:${APP_PORT}`,
+    // Playwright waits for covered controls. Messages last 5 to 8 seconds, so a
+    // button hidden behind one should fail instead of slowly passing.
+    actionTimeout: 4_000,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
