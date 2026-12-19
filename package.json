@@ -30,7 +30,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.66.1",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^22.15.32",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.0.12",
     "@types/react-dom": "^19.0.4",
     "eslint": "^9.39.5",
