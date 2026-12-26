@@ -16,9 +16,9 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.136",
-    "@supabase/supabase-js": "^2.120.1",
-    "ai": "^7.1.7",
+    "@ai-sdk/openai": "^4.0.143",
+    "@supabase/supabase-js": "^2.121.0",
+    "ai": "^7.1.18",
     "cheerio": "^1.2.0",
     "next": "^16.3.4",
     "react": "^19.3.1",
@@ -27,7 +27,7 @@
     "zod": "^4.6.2"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.15.32",
